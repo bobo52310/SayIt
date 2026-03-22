@@ -7,7 +7,9 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Sayit Mobile</string>
+	<string>SayIt</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SayIt needs microphone access to record your voice for speech-to-text transcription.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

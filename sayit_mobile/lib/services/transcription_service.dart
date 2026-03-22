@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import 'package:drift/drift.dart';
 import '../core/api/groq_client.dart';
 import '../core/audio/audio_recorder_service.dart';
+import '../core/audio/sound_feedback.dart';
 import '../core/database/app_database.dart';
 import '../core/storage/settings_storage.dart';
 import 'enhancer_service.dart' as enhancer;
@@ -39,6 +40,7 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
   GroqClient get _groqClient => ref.read(groqClientProvider);
   AppDatabase get _db => ref.read(databaseProvider);
   SettingsStorage get _settings => ref.read(settingsStorageProvider);
+  SoundFeedbackService get _sound => ref.read(soundFeedbackProvider);
 
   Future<void> startRecording() async {
     try {
@@ -52,6 +54,7 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
       }
 
       await _recorder.start();
+      _sound.playStartSound();
       state = const VoiceFlowStatus(state: VoiceFlowState.recording);
     } catch (e) {
       state = VoiceFlowStatus(
@@ -69,6 +72,7 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
         return;
       }
 
+      _sound.playStopSound();
       state = const VoiceFlowStatus(state: VoiceFlowState.transcribing);
       final stopwatch = Stopwatch()..start();
 
