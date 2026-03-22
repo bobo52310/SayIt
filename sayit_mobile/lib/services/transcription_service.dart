@@ -29,8 +29,19 @@ class VoiceFlowStatus {
 }
 
 final groqClientProvider = Provider<GroqClient>((ref) {
+  // API key is loaded lazily before each request via _ensureApiKey()
   return GroqClient(apiKey: '');
 });
+
+/// Loads the API key from secure storage and updates the GroqClient.
+/// Returns true if a key is configured, false otherwise.
+Future<bool> _ensureApiKey(Ref ref) async {
+  final storage = ref.read(settingsStorageProvider);
+  final apiKey = await storage.getApiKey();
+  if (apiKey == null || apiKey.trim().isEmpty) return false;
+  ref.read(groqClientProvider).updateApiKey(apiKey);
+  return true;
+}
 
 class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
   @override
@@ -48,7 +59,7 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
       if (!hasPermission) {
         state = const VoiceFlowStatus(
           state: VoiceFlowState.error,
-          errorMessage: 'Microphone permission denied',
+          errorMessage: '麥克風權限被拒絕，請在設定中允許',
         );
         return;
       }
@@ -57,9 +68,10 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
       _sound.playStartSound();
       state = const VoiceFlowStatus(state: VoiceFlowState.recording);
     } catch (e) {
+      _sound.playErrorSound();
       state = VoiceFlowStatus(
         state: VoiceFlowState.error,
-        errorMessage: 'Failed to start recording: $e',
+        errorMessage: '無法啟動錄音：$e',
       );
     }
   }
@@ -67,6 +79,16 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
   Future<void> stopAndTranscribe() async {
     try {
       final result = await _recorder.stop();
+
+      // Ensure API key is configured before calling Groq
+      final hasKey = await _ensureApiKey(ref);
+      if (!hasKey) {
+        state = const VoiceFlowStatus(
+          state: VoiceFlowState.error,
+          errorMessage: '請先在設定中輸入 Groq API Key',
+        );
+        return;
+      }
       if (result == null) {
         state = VoiceFlowStatus.idle();
         return;
@@ -96,7 +118,7 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
       if (transcription.text.trim().isEmpty) {
         state = const VoiceFlowStatus(
           state: VoiceFlowState.error,
-          errorMessage: 'No speech detected',
+          errorMessage: '未偵測到語音',
         );
         return;
       }
@@ -199,7 +221,7 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
     } catch (e) {
       state = VoiceFlowStatus(
         state: VoiceFlowState.error,
-        errorMessage: 'Transcription failed: $e',
+        errorMessage: '轉錄失敗：$e',
       );
     }
   }
