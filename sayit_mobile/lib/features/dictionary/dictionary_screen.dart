@@ -109,13 +109,49 @@ class _VocabularyTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final isAi = entry.source == 'ai';
 
     return Card(
       margin: const EdgeInsets.only(bottom: 4),
       child: ListTile(
-        title: Text(entry.term),
+        title: Row(
+          children: [
+            Flexible(child: Text(entry.term)),
+            const SizedBox(width: 8),
+            if (isAi)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  'AI',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onPrimaryContainer,
+                  ),
+                ),
+              ),
+            if (entry.weight > 1) ...[
+              const SizedBox(width: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  'x${entry.weight}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSecondaryContainer,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
         subtitle: Text(
-          'Weight: ${entry.weight} · ${entry.source}',
+          isAi ? 'Auto-learned' : 'Manual',
           style: theme.textTheme.bodySmall,
         ),
         trailing: IconButton(

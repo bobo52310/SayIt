@@ -6,6 +6,9 @@ import '../core/api/groq_client.dart';
 import '../core/audio/audio_recorder_service.dart';
 import '../core/database/app_database.dart';
 import '../core/storage/settings_storage.dart';
+import 'enhancer_service.dart' as enhancer;
+import 'hallucination_detector.dart';
+import 'api_pricing.dart';
 
 enum VoiceFlowState { idle, recording, transcribing, enhancing, done, error }
 
@@ -94,6 +97,21 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
         return;
       }
 
+      // Save Whisper API usage
+      final transcriptionId = const Uuid().v4();
+      final whisperCost = calculateWhisperCostCeiling(
+        transcription.audioDurationMs ?? result.durationMs,
+        modelId: _settings.whisperModel,
+      );
+      await _db.insertApiUsage(ApiUsageCompanion.insert(
+        id: const Uuid().v4(),
+        transcriptionId: transcriptionId,
+        apiType: 'whisper',
+        model: _settings.whisperModel,
+        audioDurationMs: Value(transcription.audioDurationMs),
+        estimatedCostCeiling: Value(whisperCost),
+      ));
+
       // Optionally enhance
       String? processedText;
       int? enhancementDurationMs;
@@ -102,15 +120,48 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
         final enhanceStopwatch = Stopwatch()..start();
 
         try {
-          final enhanced = await _groqClient.enhance(
-            text: transcription.text,
-            systemPrompt: _settings.customSystemPrompt ??
-                'Fix punctuation, grammar, and formatting. Keep the original meaning. Output only the corrected text.',
-            model: _settings.llmModel,
+          final enhanced = await enhancer.enhanceText(
+            client: _groqClient,
+            rawText: transcription.text,
+            systemPrompt: _settings.customSystemPrompt,
+            locale: _settings.language == 'auto' ? 'zh-TW' : _settings.language,
             vocabularyTerms: vocabTerms.isNotEmpty ? vocabTerms : null,
+            model: _settings.llmModel,
           );
-          processedText = enhanced.text;
+
+          // Check for enhancement anomaly
+          final anomaly = detectEnhancementAnomaly(
+            rawText: transcription.text,
+            enhancedText: enhanced.text,
+          );
+
+          if (!anomaly.isAnomaly) {
+            processedText = enhanced.text;
+          }
+          // If anomaly detected, fall back to raw text
+
           enhancementDurationMs = enhanceStopwatch.elapsedMilliseconds;
+
+          // Save Chat API usage
+          if (enhanced.totalTokens != null) {
+            final chatCost = calculateChatCostCeiling(
+              enhanced.totalTokens!,
+              modelId: _settings.llmModel,
+            );
+            await _db.insertApiUsage(ApiUsageCompanion.insert(
+              id: const Uuid().v4(),
+              transcriptionId: transcriptionId,
+              apiType: 'chat',
+              model: _settings.llmModel,
+              promptTokens: Value(enhanced.promptTokens),
+              completionTokens: Value(enhanced.completionTokens),
+              totalTokens: Value(enhanced.totalTokens),
+              promptTimeMs: Value(enhanced.promptTimeMs),
+              completionTimeMs: Value(enhanced.completionTimeMs),
+              totalTimeMs: Value(enhanced.totalTimeMs),
+              estimatedCostCeiling: Value(chatCost),
+            ));
+          }
         } catch (_) {
           // Enhancement failure is non-fatal; use raw text
         }
@@ -118,10 +169,9 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
 
       final displayText = processedText ?? transcription.text;
 
-      // Save to database
-      final id = const Uuid().v4();
+      // Save transcription to database
       await _db.insertTranscription(TranscriptionsCompanion.insert(
-        id: id,
+        id: transcriptionId,
         timestamp: DateTime.now().millisecondsSinceEpoch,
         rawText: transcription.text,
         processedText: Value(processedText),
@@ -131,6 +181,8 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
         charCount: displayText.length,
         triggerMode: _settings.triggerMode,
         wasEnhanced: Value(processedText != null),
+        modelId: Value(_settings.whisperModel),
+        language: Value(_settings.language),
       ));
 
       state = VoiceFlowStatus(

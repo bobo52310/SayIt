@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/api/model_registry.dart';
 import '../../core/storage/settings_storage.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -185,23 +186,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text('Enhancement Model', style: theme.textTheme.titleSmall),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                initialValue: storage.llmModel,
+                initialValue: getEffectiveLlmModelId(storage.llmModel),
                 decoration:
                     const InputDecoration(border: OutlineInputBorder()),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'llama-3.3-70b-versatile',
-                    child: Text('Llama 3.3 70B'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'llama-3.1-8b-instant',
-                    child: Text('Llama 3.1 8B'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'gemma2-9b-it',
-                    child: Text('Gemma 2 9B'),
-                  ),
-                ],
+                items: llmModelList
+                    .map((m) => DropdownMenuItem(
+                          value: m.id,
+                          child: Text(m.displayName),
+                        ))
+                    .toList(),
                 onChanged: (value) {
                   if (value != null) {
                     setState(() => storage.llmModel = value);
