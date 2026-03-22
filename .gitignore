@@ -33,3 +33,6 @@ playwright/.auth/
 # Tauri signing keys
 *.key
 *.key.pub
+
+# FVM Version Cache
+.fvm/

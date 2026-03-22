@@ -1,0 +1,61 @@
+name: sayit_mobile
+description: "SayIt - Voice to text mobile app powered by Groq Whisper"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.11.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State management
+
+  # Routing
+
+  # HTTP client
+
+  # Database
+
+  # Storage
+
+  # Audio
+
+  # Permissions
+
+  # Error tracking
+
+  # Utilities
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^3.3.1
+  go_router: ^17.1.0
+  dio: ^5.9.2
+  drift: ^2.32.0
+  sqlite3_flutter_libs: ^0.6.0+eol
+  shared_preferences: ^2.5.4
+  flutter_secure_storage: ^10.0.0
+  record: ^6.2.0
+  audioplayers: ^6.6.0
+  permission_handler: ^12.0.1
+  sentry_flutter: ^9.15.0
+  uuid: ^4.5.3
+  intl: ^0.20.2
+  path_provider: ^2.1.5
+  connectivity_plus: ^7.0.0
+  path: ^1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  drift_dev: ^2.32.0
+  build_runner: ^2.13.1
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/sounds/
