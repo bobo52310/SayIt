@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-// drift is used transitively via app_database
 import 'package:uuid/uuid.dart';
 import '../../core/database/app_database.dart';
+import '../../l10n/app_localizations.dart';
 
 final vocabularyListProvider = StreamProvider<List<VocabularyData>>((ref) {
   final db = ref.watch(databaseProvider);
@@ -25,7 +25,8 @@ class DictionaryScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                Text('Dictionary', style: theme.textTheme.headlineMedium),
+                Text(AppLocalizations.of(context)?.dictionaryTitle ?? '智慧辭典',
+                    style: theme.textTheme.headlineMedium),
                 const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.add),
@@ -38,8 +39,8 @@ class DictionaryScreen extends ConsumerWidget {
             child: vocabAsync.when(
               data: (items) {
                 if (items.isEmpty) {
-                  return const Center(
-                    child: Text('No vocabulary entries yet.\nTap + to add.'),
+                  return Center(
+                    child: Text(AppLocalizations.of(context)?.dictionaryEmpty ?? '尚無辭典項目\n點擊 + 新增'),
                   );
                 }
                 return ListView.builder(
@@ -67,19 +68,19 @@ class DictionaryScreen extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Add vocabulary'),
+        title: Text(AppLocalizations.of(context)?.dictionaryAdd ?? '新增詞彙'),
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Enter a term',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            hintText: AppLocalizations.of(context)?.dictionaryEnterTerm ?? '輸入詞彙',
+            border: const OutlineInputBorder(),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(AppLocalizations.of(context)?.commonCancel ?? '取消'),
           ),
           FilledButton(
             onPressed: () {
@@ -93,7 +94,7 @@ class DictionaryScreen extends ConsumerWidget {
                 Navigator.pop(context);
               }
             },
-            child: const Text('Add'),
+            child: Text(AppLocalizations.of(context)?.commonAdd ?? '新增'),
           ),
         ],
       ),
@@ -151,7 +152,9 @@ class _VocabularyTile extends ConsumerWidget {
           ],
         ),
         subtitle: Text(
-          isAi ? 'Auto-learned' : 'Manual',
+          isAi
+              ? (AppLocalizations.of(context)?.dictionaryAutoLearned ?? '自動學習')
+              : (AppLocalizations.of(context)?.dictionaryManual ?? '手動'),
           style: theme.textTheme.bodySmall,
         ),
         trailing: IconButton(

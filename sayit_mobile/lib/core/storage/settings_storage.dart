@@ -18,16 +18,25 @@ class SettingsStorage {
   Future<void> deleteApiKey() => _secureStorage.delete(key: 'groq_api_key');
 
   // --- General settings ---
+  // Default: zh-TW first — 台灣繁體中文是預設輸出語言
 
-  String get language => _prefs.getString('language') ?? 'auto';
+  /// Whisper 轉錄語言。預設 'zh'（中文），非 'auto'，
+  /// 因為指定語言能顯著提高中文辨識準確度。
+  String get language => _prefs.getString('language') ?? 'zh';
   set language(String value) => _prefs.setString('language', value);
 
+  /// UI 介面語言。預設 'zh-TW'。
+  String get uiLocale => _prefs.getString('ui_locale') ?? 'zh-TW';
+  set uiLocale(String value) => _prefs.setString('ui_locale', value);
+
+  /// Whisper 模型。預設 whisper-large-v3（非 turbo），
+  /// 因為 large-v3 的中文辨識品質優於 turbo。
   String get whisperModel =>
-      _prefs.getString('whisper_model') ?? 'whisper-large-v3-turbo';
+      _prefs.getString('whisper_model') ?? 'whisper-large-v3';
   set whisperModel(String value) => _prefs.setString('whisper_model', value);
 
   String get llmModel =>
-      _prefs.getString('llm_model') ?? 'llama-3.3-70b-versatile';
+      _prefs.getString('llm_model') ?? 'moonshotai/kimi-k2-instruct';
   set llmModel(String value) => _prefs.setString('llm_model', value);
 
   bool get enhancementEnabled =>

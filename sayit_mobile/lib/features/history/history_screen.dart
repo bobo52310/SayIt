@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
+import '../../l10n/app_localizations.dart';
 
 final transcriptionListProvider =
     StreamProvider<List<Transcription>>((ref) {
@@ -23,14 +24,15 @@ class HistoryScreen extends ConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Text('History', style: theme.textTheme.headlineMedium),
+            child: Text(AppLocalizations.of(context)?.historyTitle ?? '歷史記錄',
+                style: theme.textTheme.headlineMedium),
           ),
           Expanded(
             child: transcriptions.when(
               data: (items) {
                 if (items.isEmpty) {
-                  return const Center(
-                    child: Text('No transcriptions yet'),
+                  return Center(
+                    child: Text(AppLocalizations.of(context)?.historyEmpty ?? '尚無轉錄記錄'),
                   );
                 }
                 return ListView.builder(
@@ -113,9 +115,9 @@ class _TranscriptionCard extends StatelessWidget {
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: displayText));
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Copied'),
-                          duration: Duration(seconds: 1),
+                        SnackBar(
+                          content: Text(AppLocalizations.of(context)?.historyCopied ?? '已複製'),
+                          duration: const Duration(seconds: 1),
                         ),
                       );
                     },
@@ -174,7 +176,7 @@ class _TranscriptionCard extends StatelessWidget {
                     );
                   },
                   icon: const Icon(Icons.copy),
-                  label: const Text('Copy to clipboard'),
+                  label: Text(AppLocalizations.of(context)?.historyCopyToClipboard ?? '複製到剪貼簿'),
                 ),
               ),
             ],

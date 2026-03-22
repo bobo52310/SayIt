@@ -21,13 +21,20 @@ class SayItApp extends ConsumerWidget {
       theme: _buildTheme(Brightness.light),
       darkTheme: _buildTheme(Brightness.dark),
       themeMode: ThemeMode.system,
+      // 預設 zh-TW：台灣繁體中文為主要語言
+      locale: const Locale('zh'),
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      supportedLocales: AppLocalizations.supportedLocales,
+      supportedLocales: const [
+        Locale('zh'),  // 繁體中文（預設）
+        Locale('en'),  // English
+        Locale('ja'),  // 日本語
+        Locale('ko'),  // 한국어
+      ],
       home: const MainScaffold(),
     );
   }

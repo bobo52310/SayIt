@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../l10n/app_localizations.dart';
 import '../../services/transcription_service.dart';
 import 'waveform_widget.dart';
 
@@ -43,10 +44,11 @@ class RecordingScreen extends ConsumerWidget {
               onCopy: () {
                 Clipboard.setData(
                     ClipboardData(text: status.transcribedText!));
+                final l10n = AppLocalizations.of(context);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Copied to clipboard'),
-                    duration: Duration(seconds: 2),
+                  SnackBar(
+                    content: Text(l10n?.recordCopied ?? '已複製到剪貼簿'),
+                    duration: const Duration(seconds: 2),
                   ),
                 );
               },
@@ -100,13 +102,14 @@ class _StatusSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final (icon, label) = switch (status.state) {
-      VoiceFlowState.idle => (Icons.mic_none, 'Tap or hold to record'),
-      VoiceFlowState.recording => (Icons.mic, 'Recording...'),
-      VoiceFlowState.transcribing => (Icons.sync, 'Transcribing...'),
-      VoiceFlowState.enhancing => (Icons.auto_fix_high, 'Enhancing...'),
-      VoiceFlowState.done => (Icons.check_circle, 'Done'),
-      VoiceFlowState.error => (Icons.error_outline, status.errorMessage ?? 'Error'),
+      VoiceFlowState.idle => (Icons.mic_none, l10n?.recordIdle ?? '點擊或長按開始錄音'),
+      VoiceFlowState.recording => (Icons.mic, l10n?.recordRecording ?? '錄音中...'),
+      VoiceFlowState.transcribing => (Icons.sync, l10n?.recordTranscribing ?? '轉錄中...'),
+      VoiceFlowState.enhancing => (Icons.auto_fix_high, l10n?.recordEnhancing ?? '增強中...'),
+      VoiceFlowState.done => (Icons.check_circle, l10n?.recordDone ?? '完成'),
+      VoiceFlowState.error => (Icons.error_outline, status.errorMessage ?? '錯誤'),
     };
 
     return Column(
@@ -148,13 +151,13 @@ class _ResultCard extends StatelessWidget {
                   TextButton.icon(
                     onPressed: onDismiss,
                     icon: const Icon(Icons.close, size: 18),
-                    label: const Text('Dismiss'),
+                    label: Text(AppLocalizations.of(context)?.recordDismiss ?? '關閉'),
                   ),
                   const SizedBox(width: 8),
                   FilledButton.icon(
                     onPressed: onCopy,
                     icon: const Icon(Icons.copy, size: 18),
-                    label: const Text('Copy'),
+                    label: Text(AppLocalizations.of(context)?.recordCopy ?? '複製'),
                   ),
                 ],
               ),
