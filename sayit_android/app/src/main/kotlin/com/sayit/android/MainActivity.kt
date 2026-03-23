@@ -19,6 +19,7 @@ import com.sayit.android.data.SettingsRepository
 import com.sayit.android.overlay.FloatingOverlayService
 import com.sayit.android.ui.theme.SayItTheme
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.LifecycleResumeEffect
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,7 +115,12 @@ fun MainScreen() {
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    val hasOverlayPermission = Settings.canDrawOverlays(context)
+                    // Re-check on every resume (after returning from permission screen)
+                    var hasOverlayPermission by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+                    LifecycleResumeEffect(Unit) {
+                        hasOverlayPermission = Settings.canDrawOverlays(context)
+                        onPauseOrDispose { }
+                    }
 
                     if (!hasOverlayPermission) {
                         Button(
