@@ -1,0 +1,12 @@
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.sayit.android.MainActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:imeSubtypeMode="voice"
+        android:languageTag="zh-TW"
+        android:label="繁體中文語音" />
+    <subtype
+        android:imeSubtypeMode="voice"
+        android:languageTag="en-US"
+        android:label="English Voice" />
+</input-method>
