@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    // No KSP — using raw SQLite instead of Room
 }
 
 android {
@@ -63,4 +64,12 @@ dependencies {
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+
+    // SQLite (direct, no Room — KSP not compatible with AGP 9 built-in Kotlin)
+
+    // Navigation
+    implementation("androidx.navigation:navigation-compose:2.9.0")
+
+    // Material Icons Extended
+    implementation("androidx.compose.material:material-icons-extended")
 }

@@ -99,10 +99,12 @@ fun KeyboardLayout(
                         }
                         RecordingState.RECORDING -> {
                             VoiceRecorder.stopAndTranscribe(
+                                context = service,
                                 state = state,
                                 apiKey = service.settings.apiKey ?: "",
                                 model = service.settings.whisperModel,
                                 language = service.settings.language,
+                                triggerMode = "ime",
                                 output = IMETextOutput(service),
                             )
                         }

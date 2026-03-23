@@ -14,7 +14,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.asRequestBody
+import com.sayit.android.data.db.AppDatabase
+import com.sayit.android.data.db.TranscriptionEntity
 import java.io.File
+import java.util.UUID
 
 object VoiceRecorder {
     private var mediaRecorder: MediaRecorder? = null
@@ -113,10 +116,12 @@ object VoiceRecorder {
     }
 
     fun stopAndTranscribe(
+        context: Context,
         state: IMEState,
         apiKey: String,
         model: String,
         language: String,
+        triggerMode: String,
         output: TextOutputHandler,
     ) {
         isRecording = false
@@ -160,6 +165,26 @@ object VoiceRecorder {
                 if (result.isBlank()) {
                     withContext(Dispatchers.Main) { state.onError("未偵測到語音") }
                     return@launch
+                }
+
+                // Save to history
+                val transcriptionDurationMs = System.currentTimeMillis() - (recordingStartTime + durationMs)
+                try {
+                    val db = AppDatabase.getInstance(context)
+                    db.insertTranscription(
+                        TranscriptionEntity(
+                            id = UUID.randomUUID().toString(),
+                            rawText = result,
+                            recordingDurationMs = durationMs,
+                            transcriptionDurationMs = transcriptionDurationMs,
+                            modelId = model,
+                            language = language,
+                            triggerMode = triggerMode,
+                        )
+                    )
+                    Log.d("VoiceRecorder", "Saved to history")
+                } catch (e: Exception) {
+                    Log.e("VoiceRecorder", "Failed to save history", e)
                 }
 
                 withContext(Dispatchers.Main) {
