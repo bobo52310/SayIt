@@ -56,6 +56,7 @@ object VoiceRecorder {
         releaseAudioRecord()
         recordingJob?.cancel()
         recordingJob = null
+        Thread.sleep(100) // 等待系統釋放麥克風資源
 
         val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
         try {
@@ -119,14 +120,8 @@ object VoiceRecorder {
                 return@launch
             }
 
-            // Check audio level — RMS == 0 means completely silent (mic not working)
             val overallRms = calculateRMSSigned(pcmData)
             Log.d("VoiceRecorder", "Recording duration: ${durationMs}ms, overall RMS: $overallRms")
-            if (overallRms == 0f) {
-                Log.w("VoiceRecorder", "RMS is exactly 0 — microphone captured no audio at all")
-                withContext(Dispatchers.Main) { state.onError("麥克風未收到聲音，請重試") }
-                return@launch
-            }
 
             withContext(Dispatchers.Main) { state.onTranscribing() }
 
