@@ -52,41 +52,44 @@ object VoiceRecorder {
             return
         }
 
-        // 確保前一個錄音完全釋放
-        releaseAudioRecord()
+        // 等前一個 job 完成
         recordingJob?.cancel()
         recordingJob = null
-        Thread.sleep(100) // 等待系統釋放麥克風資源
 
-        val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
-        try {
-            val recorder = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                SAMPLE_RATE, CHANNEL, ENCODING, bufferSize * 2
-            )
-            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                Log.e("VoiceRecorder", "AudioRecord failed to initialize, state=${recorder.state}")
-                recorder.release()
-                state.onError("無法初始化麥克風，請重試")
+        // 重用現有 AudioRecord，只有第一次或 release 後才建立
+        if (audioRecord == null || audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
+            releaseAudioRecord()
+            val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
+            try {
+                val recorder = AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    SAMPLE_RATE, CHANNEL, ENCODING, bufferSize * 2
+                )
+                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                    Log.e("VoiceRecorder", "AudioRecord failed to initialize")
+                    recorder.release()
+                    state.onError("無法初始化麥克風，請重試")
+                    return
+                }
+                audioRecord = recorder
+                Log.d("VoiceRecorder", "AudioRecord created, bufferSize=$bufferSize")
+            } catch (e: Exception) {
+                Log.e("VoiceRecorder", "AudioRecord creation failed", e)
+                state.onError("麥克風初始化失敗：${e.message}")
                 return
             }
-            audioRecord = recorder
-        } catch (e: SecurityException) {
-            state.onError("麥克風權限被拒絕")
-            return
-        } catch (e: Exception) {
-            Log.e("VoiceRecorder", "AudioRecord creation failed", e)
-            state.onError("麥克風初始化失敗：${e.message}")
-            return
+        } else {
+            Log.d("VoiceRecorder", "Reusing existing AudioRecord")
         }
 
         audioBuffer.reset()
         isRecording = true
         audioRecord?.startRecording()
-        Log.d("VoiceRecorder", "Recording started, bufferSize=$bufferSize")
+        Log.d("VoiceRecorder", "Recording started")
 
         recordingJob = scope.launch {
-            val buffer = ByteArray(bufferSize)
+            val readBufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
+            val buffer = ByteArray(readBufferSize)
             val startTime = System.currentTimeMillis()
 
             while (isRecording && isActive) {
@@ -101,10 +104,8 @@ object VoiceRecorder {
                 }
             }
 
-            // Recording stopped — cleanup audio
-            audioRecord?.stop()
-            audioRecord?.release()
-            audioRecord = null
+            // Recording stopped — stop but keep AudioRecord alive for reuse
+            try { audioRecord?.stop() } catch (_: Exception) {}
 
             val pcmData = audioBuffer.toByteArray()
             if (pcmData.isEmpty()) {
