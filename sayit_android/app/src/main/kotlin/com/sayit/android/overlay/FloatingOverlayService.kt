@@ -192,8 +192,14 @@ class FloatingOverlayService : Service(),
                 )
             }
             RecordingState.RECORDING -> {
-                state.stopRecording()
-                VoiceRecorder.stop()
+                val apiKey = settings.apiKey ?: ""
+                VoiceRecorder.stopAndTranscribe(
+                    state = state,
+                    apiKey = apiKey,
+                    model = settings.whisperModel,
+                    language = settings.language,
+                    output = ClipboardTextOutput(this),
+                )
             }
             else -> {}
         }

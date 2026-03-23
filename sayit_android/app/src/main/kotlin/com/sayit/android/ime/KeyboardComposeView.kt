@@ -98,8 +98,13 @@ fun KeyboardLayout(
                             )
                         }
                         RecordingState.RECORDING -> {
-                            state.stopRecording()
-                            VoiceRecorder.stop()
+                            VoiceRecorder.stopAndTranscribe(
+                                state = state,
+                                apiKey = service.settings.apiKey ?: "",
+                                model = service.settings.whisperModel,
+                                language = service.settings.language,
+                                output = IMETextOutput(service),
+                            )
                         }
                         else -> {} // transcribing/enhancing, ignore
                     }
