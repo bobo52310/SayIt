@@ -3,6 +3,7 @@ package com.sayit.android.overlay
 import android.app.*
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -76,7 +77,13 @@ class FloatingOverlayService : Service(),
         settings = SettingsRepository(this)
 
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification())
+        // Start with specialUse type (no RECORD_AUDIO needed yet)
+        // Upgrade to microphone type when actually recording
+        startForeground(
+            NOTIFICATION_ID,
+            buildNotification(),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+        )
         addFloatingButton()
     }
 

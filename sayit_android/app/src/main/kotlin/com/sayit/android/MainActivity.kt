@@ -1,13 +1,18 @@
 package com.sayit.android
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -142,7 +147,17 @@ fun MainScreen() {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Button(
-                                onClick = { FloatingOverlayService.start(context) },
+                                onClick = {
+                                    val activity = context as? ComponentActivity ?: return@Button
+                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+                                        != PackageManager.PERMISSION_GRANTED) {
+                                        ActivityCompat.requestPermissions(activity,
+                                            arrayOf(Manifest.permission.RECORD_AUDIO), 100)
+                                        Toast.makeText(context, "請先授權麥克風權限", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        FloatingOverlayService.start(context)
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                             ) { Text("啟動懸浮按鈕") }
                             OutlinedButton(
