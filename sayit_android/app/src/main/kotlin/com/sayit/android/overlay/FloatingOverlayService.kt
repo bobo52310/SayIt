@@ -5,14 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
-import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import android.view.*
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,10 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.*
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
@@ -37,6 +36,7 @@ import com.sayit.android.MainActivity
 import com.sayit.android.data.SettingsRepository
 import com.sayit.android.ime.*
 import com.sayit.android.ui.theme.SayItTheme
+import kotlin.math.abs
 
 class FloatingOverlayService : Service(),
     LifecycleOwner,
@@ -77,14 +77,13 @@ class FloatingOverlayService : Service(),
         settings = SettingsRepository(this)
 
         createNotificationChannel()
-        // Start with specialUse type (no RECORD_AUDIO needed yet)
-        // Upgrade to microphone type when actually recording
         startForeground(
             NOTIFICATION_ID,
             buildNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
         addFloatingButton()
+        Log.d("FloatingOverlay", "Service started, button added")
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -96,6 +95,7 @@ class FloatingOverlayService : Service(),
         }
         floatingView = null
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        Log.d("FloatingOverlay", "Service destroyed")
         super.onDestroy()
     }
 
@@ -122,14 +122,47 @@ class FloatingOverlayService : Service(),
                     FloatingContent(
                         state = state,
                         onMicTap = { handleMicTap() },
-                        onDrag = { dx, dy ->
-                            params.x += dx.toInt()
-                            params.y += dy.toInt()
-                            windowManager.updateViewLayout(this, params)
-                        },
-                        onClose = { stopSelf() },
                     )
                 }
+            }
+        }
+
+        // Handle drag via touch listener (more reliable than Compose gesture in overlay)
+        var initialX = 0
+        var initialY = 0
+        var initialTouchX = 0f
+        var initialTouchY = 0f
+        var isMoved = false
+
+        view.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    initialX = params.x
+                    initialY = params.y
+                    initialTouchX = event.rawX
+                    initialTouchY = event.rawY
+                    isMoved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - initialTouchX
+                    val dy = event.rawY - initialTouchY
+                    if (abs(dx) > 5 || abs(dy) > 5) {
+                        isMoved = true
+                        params.x = initialX + dx.toInt()
+                        params.y = initialY + dy.toInt()
+                        windowManager.updateViewLayout(view, params)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!isMoved) {
+                        // It was a tap, not a drag
+                        handleMicTap()
+                    }
+                    true
+                }
+                else -> false
             }
         }
 
@@ -138,6 +171,7 @@ class FloatingOverlayService : Service(),
     }
 
     private fun handleMicTap() {
+        Log.d("FloatingOverlay", "Mic tapped, state=${state.recordingState}")
         when (state.recordingState) {
             RecordingState.IDLE, RecordingState.ERROR -> {
                 val apiKey = settings.apiKey
@@ -168,21 +202,14 @@ class FloatingOverlayService : Service(),
             CHANNEL_ID,
             "SayIt 語音輸入",
             NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            description = "語音輸入懸浮按鈕運行中"
-        }
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(channel)
+        ).apply { description = "語音輸入懸浮按鈕運行中" }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
     private fun buildNotification(): Notification {
-        val intent = Intent(this, MainActivity::class.java)
-        val pendingIntent = PendingIntent.getActivity(
-            this, 0, intent, PendingIntent.FLAG_IMMUTABLE
-        )
-        val stopIntent = PendingIntent.getService(
-            this, 1,
-            Intent(this, FloatingOverlayService::class.java).apply { action = "STOP" },
+        val intent = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -190,10 +217,7 @@ class FloatingOverlayService : Service(),
             .setContentTitle("SayIt 語音輸入")
             .setContentText("懸浮按鈕運行中")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentIntent(pendingIntent)
-            .addAction(Notification.Action.Builder(
-                null, "停止", stopIntent
-            ).build())
+            .setContentIntent(intent)
             .setOngoing(true)
             .build()
     }
@@ -211,8 +235,6 @@ class FloatingOverlayService : Service(),
 private fun FloatingContent(
     state: IMEState,
     onMicTap: () -> Unit,
-    onDrag: (Float, Float) -> Unit,
-    onClose: () -> Unit,
 ) {
     val isRecording = state.recordingState == RecordingState.RECORDING
     val isProcessing = state.recordingState == RecordingState.TRANSCRIBING ||
@@ -239,15 +261,7 @@ private fun FloatingContent(
         label = "scale",
     )
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.pointerInput(Unit) {
-            detectDragGestures { change, dragAmount ->
-                change.consume()
-                onDrag(dragAmount.x, dragAmount.y)
-            }
-        },
-    ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         // Status text (expanded only)
         if (expanded) {
             Surface(
@@ -266,14 +280,14 @@ private fun FloatingContent(
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isError) MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.onSurface,
+                    else MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
         }
 
-        // Mic FAB
+        // Mic FAB — click handled by parent touch listener
         Box(
             modifier = Modifier
                 .size(56.dp)
@@ -293,22 +307,6 @@ private fun FloatingContent(
                 Text(
                     text = if (isRecording) "⏹" else "🎤",
                     style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .wrapContentSize(Alignment.Center)
-                        .pointerInput(Unit) {
-                            detectDragGestures { _, _ -> } // consumed by parent
-                        }
-                        .then(Modifier.pointerInput(onMicTap) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    if (event.type == androidx.compose.ui.input.pointer.PointerEventType.Release) {
-                                        onMicTap()
-                                    }
-                                }
-                            }
-                        }),
                 )
             }
         }
