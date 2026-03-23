@@ -52,20 +52,37 @@ object VoiceRecorder {
             return
         }
 
+        // 確保前一個錄音完全釋放
+        releaseAudioRecord()
+        recordingJob?.cancel()
+        recordingJob = null
+
         val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
         try {
-            audioRecord = AudioRecord(
+            val recorder = AudioRecord(
                 MediaRecorder.AudioSource.VOICE_RECOGNITION,
                 SAMPLE_RATE, CHANNEL, ENCODING, bufferSize * 2
             )
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                Log.e("VoiceRecorder", "AudioRecord failed to initialize, state=${recorder.state}")
+                recorder.release()
+                state.onError("無法初始化麥克風，請重試")
+                return
+            }
+            audioRecord = recorder
         } catch (e: SecurityException) {
             state.onError("麥克風權限被拒絕")
+            return
+        } catch (e: Exception) {
+            Log.e("VoiceRecorder", "AudioRecord creation failed", e)
+            state.onError("麥克風初始化失敗：${e.message}")
             return
         }
 
         audioBuffer.reset()
         isRecording = true
         audioRecord?.startRecording()
+        Log.d("VoiceRecorder", "Recording started, bufferSize=$bufferSize")
 
         recordingJob = scope.launch {
             val buffer = ByteArray(bufferSize)
@@ -102,9 +119,14 @@ object VoiceRecorder {
                 return@launch
             }
 
-            // Log RMS for debugging (don't block — let Whisper decide)
+            // Check audio level — RMS == 0 means completely silent (mic not working)
             val overallRms = calculateRMSSigned(pcmData)
             Log.d("VoiceRecorder", "Recording duration: ${durationMs}ms, overall RMS: $overallRms")
+            if (overallRms == 0f) {
+                Log.w("VoiceRecorder", "RMS is exactly 0 — microphone captured no audio at all")
+                withContext(Dispatchers.Main) { state.onError("麥克風未收到聲音，請重試") }
+                return@launch
+            }
 
             withContext(Dispatchers.Main) { state.onTranscribing() }
 
@@ -142,8 +164,15 @@ object VoiceRecorder {
     fun cancel() {
         isRecording = false
         recordingJob?.cancel()
+        recordingJob = null
+        releaseAudioRecord()
+    }
+
+    private fun releaseAudioRecord() {
         try {
             audioRecord?.stop()
+        } catch (_: Exception) { }
+        try {
             audioRecord?.release()
         } catch (_: Exception) { }
         audioRecord = null
