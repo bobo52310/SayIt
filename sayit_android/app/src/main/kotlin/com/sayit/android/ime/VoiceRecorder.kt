@@ -14,8 +14,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import android.util.Log
 import java.io.ByteArrayOutputStream
-import java.io.DataOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 object VoiceRecorder {
     private var audioRecord: AudioRecord? = null
@@ -96,7 +98,9 @@ object VoiceRecorder {
 
             try {
                 val wavData = pcmToWav(pcmData, SAMPLE_RATE, 1, 16)
+                Log.d("VoiceRecorder", "Transcribing: model=$model, language=$language, apiKey=${apiKey.take(8)}...")
                 val result = transcribe(wavData, apiKey, model, language)
+                Log.d("VoiceRecorder", "Transcription result: '$result'")
 
                 if (result.isBlank()) {
                     withContext(Dispatchers.Main) { state.onError("未偵測到語音") }
@@ -149,27 +153,32 @@ object VoiceRecorder {
         val byteRate = sampleRate * channels * bitsPerSample / 8
         val blockAlign = channels * bitsPerSample / 8
         val dataSize = pcm.size
-        val totalSize = 36 + dataSize
+        val headerSize = 44
 
-        val out = ByteArrayOutputStream()
-        val dos = DataOutputStream(out)
+        val wav = ByteBuffer.allocate(headerSize + dataSize).order(ByteOrder.LITTLE_ENDIAN)
 
-        dos.writeBytes("RIFF")
-        dos.writeInt(Integer.reverseBytes(totalSize))
-        dos.writeBytes("WAVE")
-        dos.writeBytes("fmt ")
-        dos.writeInt(Integer.reverseBytes(16))
-        dos.writeShort(java.lang.Short.reverseBytes(1).toInt())
-        dos.writeShort(java.lang.Short.reverseBytes(channels.toShort()).toInt())
-        dos.writeInt(Integer.reverseBytes(sampleRate))
-        dos.writeInt(Integer.reverseBytes(byteRate))
-        dos.writeShort(java.lang.Short.reverseBytes(blockAlign.toShort()).toInt())
-        dos.writeShort(java.lang.Short.reverseBytes(bitsPerSample.toShort()).toInt())
-        dos.writeBytes("data")
-        dos.writeInt(Integer.reverseBytes(dataSize))
-        dos.write(pcm)
+        // RIFF header
+        wav.put("RIFF".toByteArray())
+        wav.putInt(36 + dataSize)          // file size - 8
+        wav.put("WAVE".toByteArray())
 
-        return out.toByteArray()
+        // fmt chunk
+        wav.put("fmt ".toByteArray())
+        wav.putInt(16)                      // chunk size
+        wav.putShort(1)                     // PCM format
+        wav.putShort(channels.toShort())
+        wav.putInt(sampleRate)
+        wav.putInt(byteRate)
+        wav.putShort(blockAlign.toShort())
+        wav.putShort(bitsPerSample.toShort())
+
+        // data chunk
+        wav.put("data".toByteArray())
+        wav.putInt(dataSize)
+        wav.put(pcm)
+
+        Log.d("VoiceRecorder", "WAV: ${wav.array().size} bytes, PCM: $dataSize bytes, ${dataSize / (sampleRate * 2)}s")
+        return wav.array()
     }
 
     private fun transcribe(wavData: ByteArray, apiKey: String, model: String, language: String): String {
@@ -191,8 +200,10 @@ object VoiceRecorder {
         val body = response.body?.string() ?: ""
 
         if (!response.isSuccessful) {
+            Log.e("VoiceRecorder", "API error: ${response.code} $body")
             throw Exception("API error: ${response.code} $body")
         }
+        Log.d("VoiceRecorder", "API response: $body")
 
         val json = Json.parseToJsonElement(body).jsonObject
         return json["text"]?.jsonPrimitive?.content?.trim() ?: ""
