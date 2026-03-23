@@ -94,6 +94,14 @@ object VoiceRecorder {
                 return@launch
             }
 
+            // 至少 0.5 秒錄音才送 API（避免幻覺）
+            val durationMs = pcmData.size * 1000L / (SAMPLE_RATE * 2)
+            if (durationMs < 500) {
+                Log.d("VoiceRecorder", "Recording too short: ${durationMs}ms, skipping")
+                withContext(Dispatchers.Main) { state.onError("錄音太短，請再試一次") }
+                return@launch
+            }
+
             withContext(Dispatchers.Main) { state.onTranscribing() }
 
             try {
@@ -182,13 +190,19 @@ object VoiceRecorder {
     }
 
     private fun transcribe(wavData: ByteArray, apiKey: String, model: String, language: String): String {
-        val requestBody = MultipartBody.Builder()
+        val builder = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart("file", "recording.wav", wavData.toRequestBody("audio/wav".toMediaType()))
             .addFormDataPart("model", model)
             .addFormDataPart("language", language)
             .addFormDataPart("response_format", "json")
-            .build()
+
+        // 繁體中文 prompt hint — 引導 Whisper 輸出繁體而非簡體，並降低幻覺
+        if (language == "zh") {
+            builder.addFormDataPart("prompt", "以下是繁體中文的語音轉錄內容。")
+        }
+
+        val requestBody = builder.build()
 
         val request = Request.Builder()
             .url(GROQ_API_URL)
