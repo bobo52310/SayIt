@@ -71,15 +71,15 @@ object VoiceRecorder {
                 MediaRecorder()
             }
 
-            recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            recorder.setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
             recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             recorder.setAudioSamplingRate(16000)
             recorder.setAudioChannels(1)
-            recorder.setAudioEncodingBitRate(64000)
+            recorder.setAudioEncodingBitRate(128000)
             recorder.setOutputFile(file.absolutePath)
 
-            Log.d("VoiceRecorder", "MediaRecorder preparing...")
+            Log.d("VoiceRecorder", "MediaRecorder preparing (VOICE_RECOGNITION)...")
             recorder.prepare()
             Log.d("VoiceRecorder", "MediaRecorder starting...")
             recorder.start()
@@ -90,20 +90,23 @@ object VoiceRecorder {
 
             Log.d("VoiceRecorder", "Recording started: ${file.absolutePath}")
 
-            // 更新 UI 上的錄音時間
+            // 更新 UI 上的錄音時間 + 監測音量
             recordingJob = scope.launch {
+                var maxSeen = 0
                 while (isRecording && isActive) {
                     val elapsed = System.currentTimeMillis() - recordingStartTime
-                    val amplitude = try {
-                        (mediaRecorder?.maxAmplitude ?: 0) / 32768f
-                    } catch (_: Exception) { 0f }
+                    val rawAmplitude = try {
+                        mediaRecorder?.maxAmplitude ?: 0
+                    } catch (_: Exception) { 0 }
+                    if (rawAmplitude > maxSeen) maxSeen = rawAmplitude
 
                     withContext(Dispatchers.Main) {
                         state.recordingDurationMs = elapsed
-                        state.audioLevel = amplitude
+                        state.audioLevel = rawAmplitude / 32768f
                     }
                     delay(100)
                 }
+                Log.d("VoiceRecorder", "Recording loop ended, maxAmplitude seen: $maxSeen")
             }
         } catch (e: Exception) {
             Log.e("VoiceRecorder", "Failed to start recording", e)
