@@ -102,14 +102,9 @@ object VoiceRecorder {
                 return@launch
             }
 
-            // 檢查整體音量 — 如果太安靜表示沒錄到聲音
-            val overallRms = calculateRMS(pcmData, pcmData.size)
+            // Log RMS for debugging (don't block — let Whisper decide)
+            val overallRms = calculateRMSSigned(pcmData)
             Log.d("VoiceRecorder", "Recording duration: ${durationMs}ms, overall RMS: $overallRms")
-            if (overallRms < 0.005f) {
-                Log.d("VoiceRecorder", "Recording too quiet (RMS=$overallRms), likely silence")
-                withContext(Dispatchers.Main) { state.onError("未偵測到聲音，請檢查麥克風") }
-                return@launch
-            }
 
             withContext(Dispatchers.Main) { state.onTranscribing() }
 
@@ -154,16 +149,30 @@ object VoiceRecorder {
         audioRecord = null
     }
 
+    /** RMS for real-time UI (small buffer, fast) */
     private fun calculateRMS(buffer: ByteArray, size: Int): Float {
-        var sum = 0L
-        for (i in 0 until size step 2) {
-            if (i + 1 < size) {
-                val sample = (buffer[i].toInt() and 0xFF) or (buffer[i + 1].toInt() shl 8)
-                sum += sample.toLong() * sample.toLong()
-            }
+        return calculateRMSFromBytes(buffer, size)
+    }
+
+    /** RMS for entire recording (signed 16-bit little-endian PCM) */
+    private fun calculateRMSSigned(buffer: ByteArray): Float {
+        return calculateRMSFromBytes(buffer, buffer.size)
+    }
+
+    private fun calculateRMSFromBytes(buffer: ByteArray, size: Int): Float {
+        var sum = 0.0
+        val sampleCount = size / 2
+        if (sampleCount == 0) return 0f
+
+        for (i in 0 until size - 1 step 2) {
+            // Signed 16-bit little-endian
+            val sample = (buffer[i].toInt() and 0xFF) or (buffer[i + 1].toInt() shl 8)
+            // Convert to signed short range
+            val signed = if (sample > 32767) sample - 65536 else sample
+            sum += signed.toDouble() * signed.toDouble()
         }
-        val rms = Math.sqrt(sum.toDouble() / (size / 2)).toFloat()
-        return (rms / 32768f).coerceIn(0f, 1f)
+        val rms = Math.sqrt(sum / sampleCount)
+        return (rms / 32768.0).toFloat().coerceIn(0f, 1f)
     }
 
     private fun pcmToWav(pcm: ByteArray, sampleRate: Int, channels: Int, bitsPerSample: Int): ByteArray {
