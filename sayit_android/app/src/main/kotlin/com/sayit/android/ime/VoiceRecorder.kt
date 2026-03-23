@@ -102,6 +102,15 @@ object VoiceRecorder {
                 return@launch
             }
 
+            // 檢查整體音量 — 如果太安靜表示沒錄到聲音
+            val overallRms = calculateRMS(pcmData, pcmData.size)
+            Log.d("VoiceRecorder", "Recording duration: ${durationMs}ms, overall RMS: $overallRms")
+            if (overallRms < 0.005f) {
+                Log.d("VoiceRecorder", "Recording too quiet (RMS=$overallRms), likely silence")
+                withContext(Dispatchers.Main) { state.onError("未偵測到聲音，請檢查麥克風") }
+                return@launch
+            }
+
             withContext(Dispatchers.Main) { state.onTranscribing() }
 
             try {
@@ -197,12 +206,10 @@ object VoiceRecorder {
             .addFormDataPart("language", language)
             .addFormDataPart("response_format", "json")
 
-        // Whisper API 的 language 只支援 ISO 639-1（zh），無法區分繁簡體。
-        // 用 prompt 引導 Whisper 輸出台灣繁體中文，同時降低幻覺率。
-        // 這跟桌面版 SayIt 的 vocabulary prompt 機制相同。
+        // Whisper prompt 引導繁體中文輸出。
+        // 注意：prompt 不能太長，否則 Whisper 會把 prompt 當作輸出回吐。
         if (language == "zh") {
-            builder.addFormDataPart("prompt",
-                "這是台灣繁體中文的語音轉錄。使用繁體中文字，例如：設定、資訊、軟體、記憶體、網路。")
+            builder.addFormDataPart("prompt", "繁體中文")
         }
 
         val requestBody = builder.build()
