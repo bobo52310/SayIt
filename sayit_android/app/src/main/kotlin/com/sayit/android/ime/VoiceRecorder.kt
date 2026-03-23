@@ -163,6 +163,10 @@ object VoiceRecorder {
                 val result = transcribe(file, apiKey, model, language)
                 Log.d("VoiceRecorder", "Transcription result: '$result'")
 
+                // 暫時保留錄音檔到外部目錄方便 debug
+                val debugFile = File(context.getExternalFilesDir(null), "last_recording.m4a")
+                file.copyTo(debugFile, overwrite = true)
+                Log.d("VoiceRecorder", "Debug recording saved to: ${debugFile.absolutePath}")
                 file.delete()
 
                 if (result.isBlank()) {

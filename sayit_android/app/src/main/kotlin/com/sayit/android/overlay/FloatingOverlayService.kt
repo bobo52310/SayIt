@@ -77,10 +77,11 @@ class FloatingOverlayService : Service(),
         settings = SettingsRepository(this)
 
         createNotificationChannel()
+        // 必須用 MICROPHONE type 才能在 service 中錄音（Android 14+）
         startForeground(
             NOTIFICATION_ID,
             buildNotification(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
         )
         addFloatingButton()
         Log.d("FloatingOverlay", "Service started, button added")
