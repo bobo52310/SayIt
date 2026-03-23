@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:drift/drift.dart';
@@ -33,15 +34,6 @@ final groqClientProvider = Provider<GroqClient>((ref) {
   return GroqClient(apiKey: '');
 });
 
-/// Loads the API key from secure storage and updates the GroqClient.
-/// Returns true if a key is configured, false otherwise.
-Future<bool> _ensureApiKey(Ref ref) async {
-  final storage = ref.read(settingsStorageProvider);
-  final apiKey = await storage.getApiKey();
-  if (apiKey == null || apiKey.trim().isEmpty) return false;
-  ref.read(groqClientProvider).updateApiKey(apiKey);
-  return true;
-}
 
 class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
   @override
@@ -79,20 +71,22 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
   Future<void> stopAndTranscribe() async {
     try {
       final result = await _recorder.stop();
+      if (result == null) {
+        state = VoiceFlowStatus.idle();
+        return;
+      }
 
       // Ensure API key is configured before calling Groq
-      final hasKey = await _ensureApiKey(ref);
-      if (!hasKey) {
+      final storage = ref.read(settingsStorageProvider);
+      final apiKey = await storage.getApiKey();
+      if (apiKey == null || apiKey.trim().isEmpty) {
         state = const VoiceFlowStatus(
           state: VoiceFlowState.error,
           errorMessage: '請先在設定中輸入 Groq API Key',
         );
         return;
       }
-      if (result == null) {
-        state = VoiceFlowStatus.idle();
-        return;
-      }
+      _groqClient.updateApiKey(apiKey);
 
       _sound.playStopSound();
       state = const VoiceFlowStatus(state: VoiceFlowState.transcribing);
@@ -219,9 +213,26 @@ class TranscriptionNotifier extends Notifier<VoiceFlowStatus> {
       // Clean up temp audio file
       await audioFile.delete().catchError((_) => audioFile);
     } catch (e) {
+      String msg = '轉錄失敗：$e';
+      if (e is DioException) {
+        final statusCode = e.response?.statusCode;
+        if (statusCode == 401) {
+          msg = 'API Key 無效或已過期，請在設定中重新輸入';
+        } else if (statusCode == 429) {
+          msg = 'API 請求次數超過限制，請稍後再試';
+        } else if (statusCode != null) {
+          msg = '轉錄 API 錯誤 ($statusCode)';
+        } else if (e.type == DioExceptionType.connectionTimeout ||
+            e.type == DioExceptionType.receiveTimeout) {
+          msg = '連線逾時，請檢查網路連線';
+        } else {
+          msg = '無法連接 Groq API，請檢查網路';
+        }
+      }
+      _sound.playErrorSound();
       state = VoiceFlowStatus(
         state: VoiceFlowState.error,
-        errorMessage: '轉錄失敗：$e',
+        errorMessage: msg,
       );
     }
   }

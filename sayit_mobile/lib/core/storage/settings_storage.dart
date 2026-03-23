@@ -9,13 +9,36 @@ class SettingsStorage {
   SettingsStorage(this._prefs, this._secureStorage);
 
   // --- Secure storage (API keys) ---
+  // Fallback to SharedPreferences if secure storage fails (some Android devices)
 
-  Future<String?> getApiKey() => _secureStorage.read(key: 'groq_api_key');
+  Future<String?> getApiKey() async {
+    try {
+      final key = await _secureStorage.read(key: 'groq_api_key');
+      if (key != null) return key;
+    } catch (_) {
+      // Secure storage failed, try fallback
+    }
+    return _prefs.getString('groq_api_key_fallback');
+  }
 
-  Future<void> setApiKey(String value) =>
-      _secureStorage.write(key: 'groq_api_key', value: value);
+  Future<void> setApiKey(String value) async {
+    // Save to both secure and fallback storage
+    _prefs.setString('groq_api_key_fallback', value);
+    try {
+      await _secureStorage.write(key: 'groq_api_key', value: value);
+    } catch (_) {
+      // Secure storage failed, fallback already saved
+    }
+  }
 
-  Future<void> deleteApiKey() => _secureStorage.delete(key: 'groq_api_key');
+  Future<void> deleteApiKey() async {
+    _prefs.remove('groq_api_key_fallback');
+    try {
+      await _secureStorage.delete(key: 'groq_api_key');
+    } catch (_) {
+      // ignore
+    }
+  }
 
   // --- General settings ---
   // Default: zh-TW first — 台灣繁體中文是預設輸出語言
