@@ -197,9 +197,12 @@ object VoiceRecorder {
             .addFormDataPart("language", language)
             .addFormDataPart("response_format", "json")
 
-        // 繁體中文 prompt hint — 引導 Whisper 輸出繁體而非簡體，並降低幻覺
+        // Whisper API 的 language 只支援 ISO 639-1（zh），無法區分繁簡體。
+        // 用 prompt 引導 Whisper 輸出台灣繁體中文，同時降低幻覺率。
+        // 這跟桌面版 SayIt 的 vocabulary prompt 機制相同。
         if (language == "zh") {
-            builder.addFormDataPart("prompt", "以下是繁體中文的語音轉錄內容。")
+            builder.addFormDataPart("prompt",
+                "這是台灣繁體中文的語音轉錄。使用繁體中文字，例如：設定、資訊、軟體、記憶體、網路。")
         }
 
         val requestBody = builder.build()
