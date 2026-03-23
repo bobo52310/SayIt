@@ -108,9 +108,11 @@ class FloatingOverlayService : Service(),
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
+            // 預設位置：右側中下方，方便單手操作
+            val displayMetrics = resources.displayMetrics
             gravity = Gravity.TOP or Gravity.START
-            x = 50
-            y = 300
+            x = displayMetrics.widthPixels - 80  // 靠右
+            y = (displayMetrics.heightPixels * 0.65).toInt()  // 畫面 65% 高度
         }
 
         val view = ComposeView(this).apply {
