@@ -47,8 +47,15 @@ object VoiceRecorder {
             return
         }
 
-        // 清理前一次
+        // 等前一個 transcription job 完成再開始新錄音
+        if (recordingJob?.isActive == true) {
+            Log.d("VoiceRecorder", "Waiting for previous transcription to finish...")
+            // Don't block — just cancel and clean up
+        }
         cancel()
+
+        // 等一下讓系統釋放麥克風
+        Thread.sleep(200)
 
         try {
             val file = File(context.cacheDir, "recording_${System.currentTimeMillis()}.m4a")
@@ -68,7 +75,10 @@ object VoiceRecorder {
             recorder.setAudioChannels(1)
             recorder.setAudioEncodingBitRate(64000)
             recorder.setOutputFile(file.absolutePath)
+
+            Log.d("VoiceRecorder", "MediaRecorder preparing...")
             recorder.prepare()
+            Log.d("VoiceRecorder", "MediaRecorder starting...")
             recorder.start()
 
             mediaRecorder = recorder
@@ -170,16 +180,17 @@ object VoiceRecorder {
     }
 
     fun cancel() {
+        Log.d("VoiceRecorder", "cancel() called, isRecording=$isRecording, mediaRecorder=${mediaRecorder != null}")
         isRecording = false
         recordingJob?.cancel()
         recordingJob = null
-        try {
-            mediaRecorder?.stop()
-        } catch (_: Exception) { }
-        try {
-            mediaRecorder?.release()
-        } catch (_: Exception) { }
+        val recorder = mediaRecorder
         mediaRecorder = null
+        if (recorder != null) {
+            try { recorder.stop() } catch (_: Exception) { }
+            try { recorder.release() } catch (_: Exception) { }
+            Log.d("VoiceRecorder", "MediaRecorder stopped and released")
+        }
         outputFile?.delete()
         outputFile = null
     }
