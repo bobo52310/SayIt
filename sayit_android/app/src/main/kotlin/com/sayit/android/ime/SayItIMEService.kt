@@ -2,54 +2,77 @@ package com.sayit.android.ime
 
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
+import android.os.Bundle
 import android.text.InputType
+import android.util.Log
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.lifecycle.*
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
 import com.sayit.android.data.SettingsRepository
 
-class SayItIMEService : InputMethodService(), LifecycleOwner {
+class SayItIMEService : InputMethodService(),
+    LifecycleOwner,
+    SavedStateRegistryOwner {
 
+    // Lifecycle
     private val lifecycleRegistry = LifecycleRegistry(this)
     override val lifecycle: Lifecycle get() = lifecycleRegistry
 
+    // SavedStateRegistry (required by Compose)
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    override val savedStateRegistry: SavedStateRegistry
+        get() = savedStateRegistryController.savedStateRegistry
+
     lateinit var settings: SettingsRepository
-    private lateinit var keyboardView: KeyboardComposeView
-    private val imeState = IMEState()
+    private var keyboardView: KeyboardComposeView? = null
+    val imeState = IMEState()
 
     override fun onCreate() {
         super.onCreate()
+        savedStateRegistryController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         settings = SettingsRepository(this)
     }
 
     override fun onCreateInputView(): View {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        keyboardView = KeyboardComposeView(this, imeState)
-        return keyboardView
+        return try {
+            val view = KeyboardComposeView(this, imeState)
+            keyboardView = view
+            view
+        } catch (e: Exception) {
+            Log.e("SayItIME", "Failed to create keyboard view", e)
+            // Fallback: return empty view instead of crash
+            View(this)
+        }
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
-        // Detect password fields — disable voice input
-        val isPassword = (info.inputType and InputType.TYPE_MASK_VARIATION) in listOf(
+        // Detect password fields
+        val inputVariation = info.inputType and InputType.TYPE_MASK_VARIATION
+        imeState.isPasswordField = inputVariation in listOf(
             InputType.TYPE_TEXT_VARIATION_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
             InputType.TYPE_NUMBER_VARIATION_PASSWORD,
         )
-        imeState.isPasswordField = isPassword
 
-        // Determine enter key action
+        // Enter key action
         imeState.enterAction = info.imeOptions and EditorInfo.IME_MASK_ACTION
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         imeState.stopRecording()
+        VoiceRecorder.cancel()
         if (settings.autoSwitchBack) {
             switchToPreviousInputMethod()
         }
@@ -57,6 +80,7 @@ class SayItIMEService : InputMethodService(), LifecycleOwner {
 
     override fun onDestroy() {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        keyboardView = null
         super.onDestroy()
     }
 

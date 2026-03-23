@@ -1,6 +1,7 @@
 package com.sayit.android.ime
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -34,8 +35,15 @@ object VoiceRecorder {
     private var isRecording = false
     private var audioBuffer = ByteArrayOutputStream()
 
-    fun start(service: SayItIMEService, state: IMEState) {
-        if (ContextCompat.checkSelfPermission(service, Manifest.permission.RECORD_AUDIO)
+    fun start(
+        context: Context,
+        state: IMEState,
+        apiKey: String,
+        model: String,
+        language: String,
+        output: TextOutputHandler,
+    ) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
             state.onError("需要麥克風權限，請在 SayIt App 中授權")
@@ -43,26 +51,28 @@ object VoiceRecorder {
         }
 
         val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
-        audioRecord = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            SAMPLE_RATE, CHANNEL, ENCODING, bufferSize * 2
-        )
+        try {
+            audioRecord = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                SAMPLE_RATE, CHANNEL, ENCODING, bufferSize * 2
+            )
+        } catch (e: SecurityException) {
+            state.onError("麥克風權限被拒絕")
+            return
+        }
 
         audioBuffer.reset()
         isRecording = true
-
         audioRecord?.startRecording()
 
         recordingJob = scope.launch {
             val buffer = ByteArray(bufferSize)
-            var startTime = System.currentTimeMillis()
+            val startTime = System.currentTimeMillis()
 
             while (isRecording && isActive) {
                 val read = audioRecord?.read(buffer, 0, buffer.size) ?: 0
                 if (read > 0) {
                     audioBuffer.write(buffer, 0, read)
-
-                    // Update audio level for UI
                     val rms = calculateRMS(buffer, read)
                     withContext(Dispatchers.Main) {
                         state.audioLevel = rms
@@ -71,7 +81,7 @@ object VoiceRecorder {
                 }
             }
 
-            // Recording stopped — transcribe
+            // Recording stopped — cleanup audio
             audioRecord?.stop()
             audioRecord?.release()
             audioRecord = null
@@ -86,10 +96,6 @@ object VoiceRecorder {
 
             try {
                 val wavData = pcmToWav(pcmData, SAMPLE_RATE, 1, 16)
-                val apiKey = service.settings.apiKey ?: ""
-                val model = service.settings.whisperModel
-                val language = service.settings.language
-
                 val result = transcribe(wavData, apiKey, model, language)
 
                 if (result.isBlank()) {
@@ -97,15 +103,9 @@ object VoiceRecorder {
                     return@launch
                 }
 
-                // TODO: AI enhancement (Phase 2)
-
                 withContext(Dispatchers.Main) {
-                    service.commitText(result)
+                    output.onTranscriptionComplete(result)
                     state.onComplete()
-
-                    if (service.settings.autoSubmit) {
-                        service.performEnterAction()
-                    }
                 }
             } catch (e: Exception) {
                 val msg = when {
@@ -126,8 +126,10 @@ object VoiceRecorder {
     fun cancel() {
         isRecording = false
         recordingJob?.cancel()
-        audioRecord?.stop()
-        audioRecord?.release()
+        try {
+            audioRecord?.stop()
+            audioRecord?.release()
+        } catch (_: Exception) { }
         audioRecord = null
     }
 
@@ -152,22 +154,17 @@ object VoiceRecorder {
         val out = ByteArrayOutputStream()
         val dos = DataOutputStream(out)
 
-        // RIFF header
         dos.writeBytes("RIFF")
         dos.writeInt(Integer.reverseBytes(totalSize))
         dos.writeBytes("WAVE")
-
-        // fmt chunk
         dos.writeBytes("fmt ")
         dos.writeInt(Integer.reverseBytes(16))
-        dos.writeShort(java.lang.Short.reverseBytes(1).toInt()) // PCM
+        dos.writeShort(java.lang.Short.reverseBytes(1).toInt())
         dos.writeShort(java.lang.Short.reverseBytes(channels.toShort()).toInt())
         dos.writeInt(Integer.reverseBytes(sampleRate))
         dos.writeInt(Integer.reverseBytes(byteRate))
         dos.writeShort(java.lang.Short.reverseBytes(blockAlign.toShort()).toInt())
         dos.writeShort(java.lang.Short.reverseBytes(bitsPerSample.toShort()).toInt())
-
-        // data chunk
         dos.writeBytes("data")
         dos.writeInt(Integer.reverseBytes(dataSize))
         dos.write(pcm)
@@ -175,18 +172,10 @@ object VoiceRecorder {
         return out.toByteArray()
     }
 
-    private fun transcribe(
-        wavData: ByteArray,
-        apiKey: String,
-        model: String,
-        language: String,
-    ): String {
+    private fun transcribe(wavData: ByteArray, apiKey: String, model: String, language: String): String {
         val requestBody = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
-            .addFormDataPart(
-                "file", "recording.wav",
-                wavData.toRequestBody("audio/wav".toMediaType())
-            )
+            .addFormDataPart("file", "recording.wav", wavData.toRequestBody("audio/wav".toMediaType()))
             .addFormDataPart("model", model)
             .addFormDataPart("language", language)
             .addFormDataPart("response_format", "json")

@@ -33,8 +33,9 @@ class KeyboardComposeView(
 ) : AbstractComposeView(service) {
 
     init {
+        // Service implements both LifecycleOwner and SavedStateRegistryOwner
         setViewTreeLifecycleOwner(service)
-        setViewTreeSavedStateRegistryOwner(null)
+        setViewTreeSavedStateRegistryOwner(service)
     }
 
     @Composable
@@ -81,12 +82,20 @@ fun KeyboardLayout(
                                 state.onError("密碼欄位不支援語音輸入")
                                 return@CenterArea
                             }
-                            if (service.settings.apiKey.isNullOrBlank()) {
+                            val apiKey = service.settings.apiKey
+                            if (apiKey.isNullOrBlank()) {
                                 state.onError("請先在 SayIt App 設定 API Key")
                                 return@CenterArea
                             }
                             state.startRecording()
-                            VoiceRecorder.start(service, state)
+                            VoiceRecorder.start(
+                                context = service,
+                                state = state,
+                                apiKey = apiKey,
+                                model = service.settings.whisperModel,
+                                language = service.settings.language,
+                                output = IMETextOutput(service),
+                            )
                         }
                         RecordingState.RECORDING -> {
                             state.stopRecording()
