@@ -34,6 +34,7 @@ object VoiceRecorder {
     private var isRecording = false
     private var outputFile: File? = null
     private var recordingStartTime = 0L
+    private var peakAmplitude = 0f
 
     fun start(
         context: Context,
@@ -87,6 +88,7 @@ object VoiceRecorder {
             mediaRecorder = recorder
             isRecording = true
             recordingStartTime = System.currentTimeMillis()
+            peakAmplitude = 0f
 
             Log.d("VoiceRecorder", "Recording started: ${file.absolutePath}")
 
@@ -99,10 +101,12 @@ object VoiceRecorder {
                         mediaRecorder?.maxAmplitude ?: 0
                     } catch (_: Exception) { 0 }
                     if (rawAmplitude > maxSeen) maxSeen = rawAmplitude
+                    val normalizedLevel = rawAmplitude / 32768f
+                    if (normalizedLevel > peakAmplitude) peakAmplitude = normalizedLevel
 
                     withContext(Dispatchers.Main) {
                         state.recordingDurationMs = elapsed
-                        state.audioLevel = rawAmplitude / 32768f
+                        state.audioLevel = normalizedLevel
                     }
                     delay(100)
                 }
@@ -126,6 +130,8 @@ object VoiceRecorder {
         language: String,
         triggerMode: String,
         output: TextOutputHandler,
+        enhancementEnabled: Boolean = true,
+        llmModel: String = TextEnhancer.DEFAULT_MODEL_ID,
     ) {
         isRecording = false
         recordingJob?.cancel()
@@ -174,6 +180,24 @@ object VoiceRecorder {
                     return@launch
                 }
 
+                // Hallucination filter (before LLM enhancement)
+                Log.d("VoiceRecorder", "Peak amplitude: $peakAmplitude")
+                val filterResult = HallucinationFilter.check(result, durationMs, peakAmplitude)
+                if (filterResult.isHallucination) {
+                    Log.w("VoiceRecorder", "Hallucination detected: ${filterResult.reason}, text='$result'")
+                    withContext(Dispatchers.Main) { state.onError("未偵測到有效語音") }
+                    return@launch
+                }
+
+                // LLM text enhancement
+                val finalText = if (enhancementEnabled && result.length >= 2) {
+                    withContext(Dispatchers.Main) { state.onEnhancing() }
+                    Log.d("VoiceRecorder", "Enhancing with model=$llmModel")
+                    TextEnhancer.enhance(result, apiKey, llmModel)
+                } else {
+                    result
+                }
+
                 // Save to history
                 val transcriptionDurationMs = System.currentTimeMillis() - (recordingStartTime + durationMs)
                 try {
@@ -195,8 +219,8 @@ object VoiceRecorder {
                 }
 
                 withContext(Dispatchers.Main) {
-                    output.onTranscriptionComplete(result)
-                    state.onComplete()
+                    output.onTranscriptionComplete(finalText)
+                    state.onSuccess(finalText.take(30))
                 }
             } catch (e: Exception) {
                 file.delete()

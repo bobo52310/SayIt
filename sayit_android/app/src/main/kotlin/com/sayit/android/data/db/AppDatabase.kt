@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import java.text.SimpleDateFormat
+import java.util.*
 
 data class TranscriptionEntity(
     val id: String,
@@ -16,6 +18,19 @@ data class TranscriptionEntity(
     val language: String = "zh",
     val triggerMode: String = "overlay",
     val createdAt: Long = System.currentTimeMillis(),
+)
+
+data class DashboardStats(
+    val totalDictationMs: Long = 0,
+    val totalCharCount: Long = 0,
+    val totalUsageCount: Int = 0,
+    val todayUsageCount: Int = 0,
+    val todayCharCount: Long = 0,
+)
+
+data class DailyUsage(
+    val date: String,
+    val count: Int,
 )
 
 data class VocabularyEntity(
@@ -105,6 +120,89 @@ class AppDatabase private constructor(context: Context) :
 
     fun deleteAllTranscriptions() {
         writableDatabase.delete("transcriptions", null, null)
+    }
+
+    // --- Dashboard Stats ---
+
+    fun getDashboardStats(): DashboardStats {
+        var totalDictationMs = 0L
+        var totalCharCount = 0L
+        var totalUsageCount = 0
+
+        readableDatabase.rawQuery(
+            """SELECT COUNT(*), COALESCE(SUM(recording_duration_ms), 0), COALESCE(SUM(LENGTH(raw_text)), 0)
+               FROM transcriptions""", null
+        ).use { c ->
+            if (c.moveToFirst()) {
+                totalUsageCount = c.getInt(0)
+                totalDictationMs = c.getLong(1)
+                totalCharCount = c.getLong(2)
+            }
+        }
+
+        val todayStart = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        var todayUsageCount = 0
+        var todayCharCount = 0L
+        readableDatabase.rawQuery(
+            """SELECT COUNT(*), COALESCE(SUM(LENGTH(raw_text)), 0)
+               FROM transcriptions WHERE created_at >= ?""",
+            arrayOf(todayStart.toString())
+        ).use { c ->
+            if (c.moveToFirst()) {
+                todayUsageCount = c.getInt(0)
+                todayCharCount = c.getLong(1)
+            }
+        }
+
+        return DashboardStats(
+            totalDictationMs = totalDictationMs,
+            totalCharCount = totalCharCount,
+            totalUsageCount = totalUsageCount,
+            todayUsageCount = todayUsageCount,
+            todayCharCount = todayCharCount,
+        )
+    }
+
+    fun getDailyUsageCounts(days: Int): List<DailyUsage> {
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        cal.add(Calendar.DAY_OF_YEAR, -(days - 1))
+        val cutoff = cal.timeInMillis
+
+        val dateFormat = SimpleDateFormat("MM/dd", Locale.getDefault())
+        val keyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val countMap = mutableMapOf<String, Int>()
+
+        readableDatabase.rawQuery(
+            "SELECT created_at FROM transcriptions WHERE created_at >= ? ORDER BY created_at ASC",
+            arrayOf(cutoff.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val key = keyFormat.format(Date(c.getLong(0)))
+                countMap[key] = (countMap[key] ?: 0) + 1
+            }
+        }
+
+        val result = mutableListOf<DailyUsage>()
+        val iter = Calendar.getInstance().apply {
+            timeInMillis = cutoff
+        }
+        repeat(days) {
+            val key = keyFormat.format(iter.time)
+            val label = dateFormat.format(iter.time)
+            result.add(DailyUsage(date = label, count = countMap[key] ?: 0))
+            iter.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return result
     }
 
     // --- Vocabulary CRUD ---

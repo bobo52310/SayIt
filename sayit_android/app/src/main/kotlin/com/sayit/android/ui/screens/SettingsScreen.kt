@@ -13,7 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.sayit.android.accessibility.SayItAccessibilityService
 import com.sayit.android.data.SettingsRepository
+import com.sayit.android.ime.TextEnhancer
 import com.sayit.android.overlay.FloatingOverlayService
 import kotlinx.coroutines.launch
 
@@ -61,12 +63,79 @@ fun SettingsScreen() {
             HorizontalDivider()
 
             // Whisper Model
-            Text("Whisper 模型", style = MaterialTheme.typography.titleSmall)
+            Text("語音轉錄模型（Whisper）", style = MaterialTheme.typography.titleSmall)
             SegmentedButton(
                 options = listOf("Large v3" to "whisper-large-v3", "Turbo" to "whisper-large-v3-turbo"),
                 selected = settings.whisperModel,
                 onSelect = { scope.launch { settings.setWhisperModel(it) } },
             )
+
+            HorizontalDivider()
+
+            // LLM Model
+            Text("文字整理模型（LLM）", style = MaterialTheme.typography.titleSmall)
+
+            var enhancementEnabled by remember { mutableStateOf(settings.enhancementEnabled) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "啟用文字整理",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Switch(
+                    checked = enhancementEnabled,
+                    onCheckedChange = {
+                        enhancementEnabled = it
+                        scope.launch { settings.setEnhancementEnabled(it) }
+                    },
+                )
+            }
+
+            if (enhancementEnabled) {
+                Text(
+                    "辨識後自動修正錯字、去除贅詞、補上標點",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                var llmExpanded by remember { mutableStateOf(false) }
+                var selectedLlm by remember { mutableStateOf(settings.llmModel) }
+                val selectedDisplayName = TextEnhancer.MODEL_LIST
+                    .find { it.id == selectedLlm }?.displayName ?: selectedLlm
+
+                ExposedDropdownMenuBox(
+                    expanded = llmExpanded,
+                    onExpandedChange = { llmExpanded = it },
+                ) {
+                    OutlinedTextField(
+                        value = selectedDisplayName,
+                        onValueChange = {},
+                        readOnly = true,
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = llmExpanded) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = llmExpanded,
+                        onDismissRequest = { llmExpanded = false },
+                    ) {
+                        TextEnhancer.MODEL_LIST.forEach { model ->
+                            DropdownMenuItem(
+                                text = { Text(model.displayName) },
+                                onClick = {
+                                    selectedLlm = model.id
+                                    llmExpanded = false
+                                    scope.launch { settings.setLlmModel(model.id) }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
 
             HorizontalDivider()
 
@@ -77,6 +146,32 @@ fun SettingsScreen() {
                 onClick = { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(if (imeEnabled) "管理鍵盤" else "前往啟用鍵盤") }
+
+            HorizontalDivider()
+
+            // Accessibility (auto-paste)
+            Text("自動輸入（無障礙服務）", style = MaterialTheme.typography.titleSmall)
+            var a11yEnabled by remember { mutableStateOf(SayItAccessibilityService.isEnabled) }
+            LifecycleResumeEffect(Unit) {
+                a11yEnabled = SayItAccessibilityService.isEnabled
+                onPauseOrDispose { }
+            }
+
+            if (a11yEnabled) {
+                Text("✓ 已啟用 — 辨識結果會直接填入輸入框", color = MaterialTheme.colorScheme.primary)
+            } else {
+                Text(
+                    "開啟後，懸浮按鈕辨識完成會自動填入游標所在的輸入框",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (a11yEnabled) "管理無障礙服務" else "前往開啟") }
 
             HorizontalDivider()
 

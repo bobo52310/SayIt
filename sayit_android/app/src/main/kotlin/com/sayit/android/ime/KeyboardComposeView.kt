@@ -106,6 +106,8 @@ fun KeyboardLayout(
                                 language = service.settings.language,
                                 triggerMode = "ime",
                                 output = IMETextOutput(service),
+                                enhancementEnabled = service.settings.enhancementEnabled,
+                                llmModel = service.settings.llmModel,
                             )
                         }
                         else -> {} // transcribing/enhancing, ignore
@@ -183,7 +185,7 @@ private fun CenterArea(
     ) {
         // Status text
         val statusText = when (state.recordingState) {
-            RecordingState.IDLE -> "點擊麥克風開始說話"
+            RecordingState.IDLE, RecordingState.SUCCESS -> "點擊麥克風開始說話"
             RecordingState.RECORDING -> "錄音中..."
             RecordingState.TRANSCRIBING -> state.partialText.ifEmpty { "轉錄中..." }
             RecordingState.ENHANCING -> "增強中..."

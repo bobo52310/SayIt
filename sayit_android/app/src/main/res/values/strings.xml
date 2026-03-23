@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SayIt</string>
+    <string name="accessibility_service_description">SayIt 需要無障礙服務權限，才能將語音辨識的結果直接填入您正在使用的輸入框。此服務僅在您使用懸浮語音按鈕時運作，不會蒐集或傳送任何個人資料。</string>
+</resources>

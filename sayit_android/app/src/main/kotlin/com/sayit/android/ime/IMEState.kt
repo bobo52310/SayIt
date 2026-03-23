@@ -10,6 +10,7 @@ enum class RecordingState {
     RECORDING,
     TRANSCRIBING,
     ENHANCING,
+    SUCCESS,
     ERROR
 }
 
@@ -42,6 +43,11 @@ class IMEState {
 
     fun onEnhancing() {
         recordingState = RecordingState.ENHANCING
+    }
+
+    fun onSuccess(resultPreview: String? = null) {
+        recordingState = RecordingState.SUCCESS
+        partialText = resultPreview ?: ""
     }
 
     fun onComplete() {

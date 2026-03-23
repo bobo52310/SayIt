@@ -16,6 +16,7 @@ class SettingsRepository(private val context: Context) {
     private object Keys {
         val API_KEY = stringPreferencesKey("groq_api_key")
         val WHISPER_MODEL = stringPreferencesKey("whisper_model")
+        val LLM_MODEL = stringPreferencesKey("llm_model")
         val LANGUAGE = stringPreferencesKey("language")
         val ENHANCEMENT_ENABLED = booleanPreferencesKey("enhancement_enabled")
         val AUTO_SWITCH_BACK = booleanPreferencesKey("auto_switch_back")
@@ -33,6 +34,9 @@ class SettingsRepository(private val context: Context) {
 
     val language: String
         get() = runBlocking { context.dataStore.data.first()[Keys.LANGUAGE] } ?: "zh"
+
+    val llmModel: String
+        get() = runBlocking { context.dataStore.data.first()[Keys.LLM_MODEL] } ?: "moonshotai/kimi-k2-instruct"
 
     val enhancementEnabled: Boolean
         get() = runBlocking { context.dataStore.data.first()[Keys.ENHANCEMENT_ENABLED] } ?: true
@@ -55,6 +59,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setLanguage(value: String) {
         context.dataStore.edit { it[Keys.LANGUAGE] = value }
+    }
+
+    suspend fun setLlmModel(value: String) {
+        context.dataStore.edit { it[Keys.LLM_MODEL] = value }
     }
 
     suspend fun setEnhancementEnabled(value: Boolean) {
